@@ -18,7 +18,12 @@ void init_LD2(void) {
     GPIOA_PUPDR &= 0xFFFFF3FF;
 }
 
-void init_PB(void) { /* GPIOC_MODER = ... */ }
+void init_PB(void) {/* GPIOC_MODER = ... */
+    RCC_AHB1ENR |= 0x04;
+    GPIOC_MODER = (GPIOC_MODER & ~GPIO_MODE_MASK(13)) | GPIO_MODE(13, GPIO_MODE_INPUT);
+    GPIOC_PUPDR &= 0xFFFFFFF1;
+}
+
 
 /* Ne pas optimiser cette fonction : on dépend du nombre
  * approximatif d'instructions qu'elle exécute
@@ -54,7 +59,55 @@ void _puts(const char *c) {
 
 char _getc(void) {
     /* À compléter */
-    return 0;
+    char c;
+    printf("Veuillez entrer un caractère : %c%c", 0x0A, 0x0D);
+    scanf("%c", &c);
+    return c;
+}
+
+void clignote(void){
+    while(1){
+        GPIOA_BSRR = GPIO5;
+        tempo_500ms();
+
+        GPIOA_BSRR = GPIO5 << 16;
+        tempo_500ms();
+    }
+}
+
+void button(void){
+    while (1){
+
+       if(GPIOC_IDR & (1 << 13)){
+
+            GPIOA_BSRR = GPIO5 << 16;
+        }
+        else{
+            GPIOA_BSRR = GPIO5;
+        }
+    }
+}
+
+void deux_sec(void){
+        while (1){
+
+            if(GPIOC_IDR & (1 << 13)){
+                GPIOA_BSRR = GPIO5;
+                tempo_500ms();
+                tempo_500ms();
+
+                GPIOA_BSRR = GPIO5 << 16;
+                tempo_500ms();
+                tempo_500ms();
+            }
+            else{
+                GPIOA_BSRR = GPIO5;
+            }
+    }
+}
+
+void afficher(char c){
+    printf("%c%c%c", c, 0x0A, 0x0D);
 }
 
 int main(void) {
@@ -69,7 +122,16 @@ int main(void) {
     printf("APB2CLK= %9lu Hz\r\n", get_APB2CLK());
     printf("\r\n");
 
-    while (1)
-        ;
+    init_LD2();
+    init_USART();
+    init_PB();
+
+    //button();
+    //clignote();
+    //deux_sec();
+
+    char c = _getc();
+    afficher(c);
+
     return 0;
 }
