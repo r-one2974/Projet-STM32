@@ -11,6 +11,10 @@
 #include <stdio.h>
 #include <string.h>
 
+volatile uint32_t cpt_systick = 0;
+
+volatile uint32_t frequence = 1000;
+
 #ifndef USE_RAW_REGISTER
 #define USE_RAW_REGISTER 1
 #endif
@@ -30,7 +34,11 @@ void init_LD2(void) {
 #endif
 }
 
-void init_BP(void) { /* GPIOC_MODER = ... */ }
+void init_BP(void) { 
+    RCC_AHB1ENR |= 0x04;
+    GPIOC_MODER = (GPIOC_MODER & ~GPIO_MODE_MASK(13)) | GPIO_MODE(13, GPIO_MODE_INPUT);
+    GPIOC_PUPDR &= 0xFFFFFFF1;
+}
 
 void button_irqPC13_init(void) {
 #if USE_RAW_REGISTER
@@ -139,14 +147,15 @@ void systick_init(uint32_t freq) {
  * paragraphe "Exception Entry & Exit" de
  * https://interrupt.memfault.com/blog/arm-cortex-m-exceptions-and-nvic
  */
-// __attribute__((interrupt))
+//__attribute__((interrupt)) 
 void sys_tick_handler() {
-    /* Le fait de définir cette fonction suffit pour
-     * qu'elle soit utilisée comme traitant,
-     * cf les fichiers de compilation et d'édition de lien
-     * pour plus de détails.
-     */
-    /* ... */
+
+    if(cpt_systick >= frequence){
+        cpt_systick = 0;
+        GPIOA_ODR ^= GPIO5;
+    }
+
+    cpt_systick++;
 }
 
 void _putc(const char c) {
@@ -163,8 +172,10 @@ void _puts(const char *c) {
 }
 
 char _getc(void) {
-    /* À compléter */
-    return 0;
+    char c;
+    printf("Veuillez entrer un caractère : %c%c", 0x0A, 0x0D);
+    scanf("%c", &c);
+    return c;
 }
 
 /* Fonction non bloquante envoyant une chaîne par l'UART */
@@ -199,10 +210,6 @@ void exti15_10_isr() {
     mode = mode ^ 1; /* switch the mode value 0 <-> 1 */
 }
 
-void clignote(){
-    HAL_Delay();
-}
-
 int main(void) {
     printf("\e[2J\e[1;1H\r\n");
     printf("\e[01;32m*** Welcome to Nucleo F446 ! ***\e[00m\r\n");
@@ -216,8 +223,25 @@ int main(void) {
     printf("\r\n");
 
     init_LD2();
+    init_USART();
+    init_BP();
+    button_irqPC13_init();
 
-    while (1)
-        ;
+    systick_init(1000);
+    int etat_courant = 0;
+    int etat_precedent = 0;
+
+    while(1){
+        if(frequence <= 0){
+            frequence = 1000;
+        }
+
+        etat_courant = (GPIOC_IDR & (1 << 13));
+       if(!etat_courant && etat_precedent){
+                frequence -= 50;
+        }
+        etat_precedent = etat_courant;
+    }
+
     return 0;
 }

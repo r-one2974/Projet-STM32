@@ -66,7 +66,7 @@ char _getc(void) {
 }
 
 void clignote(void){
-    while(1){
+    while(1){  
         GPIOA_BSRR = GPIO5;
         tempo_500ms();
 

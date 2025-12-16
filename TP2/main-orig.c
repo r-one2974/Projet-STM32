@@ -30,7 +30,11 @@ void init_LD2(void) {
 #endif
 }
 
-void init_BP(void) { /* GPIOC_MODER = ... */ }
+void init_BP(void) { 
+    RCC_AHB1ENR |= 0x04;
+    GPIOC_MODER = (GPIOC_MODER & ~GPIO_MODE_MASK(13)) | GPIO_MODE(13, GPIO_MODE_INPUT);
+    GPIOC_PUPDR &= 0xFFFFFFF1;
+}
 
 void button_irqPC13_init(void) {
 #if USE_RAW_REGISTER
@@ -163,8 +167,10 @@ void _puts(const char *c) {
 }
 
 char _getc(void) {
-    /* À compléter */
-    return 0;
+    char c;
+    printf("Veuillez entrer un caractère : %c%c", 0x0A, 0x0D);
+    scanf("%c", &c);
+    return c;
 }
 
 /* Fonction non bloquante envoyant une chaîne par l'UART */
@@ -186,6 +192,19 @@ int _async_puts(const char *s) {
     /* À compléter */
     (void)s; // to avoid unused paramater warning
     return 0;
+}
+
+void clignote(){
+    
+    while(1){  
+        GPIOA_BSRR = GPIO5;
+        tempo_500ms();
+
+
+        GPIOA_BSRR = GPIO5 << 16;
+        tempo_500ms();
+        
+    }
 }
 
 static volatile uint32_t mode = 0;
@@ -212,8 +231,10 @@ int main(void) {
     printf("\r\n");
 
     init_LD2();
+    init_USART();
+    init_BP();
 
-    while (1)
-        ;
+    clignote();
+
     return 0;
 }
