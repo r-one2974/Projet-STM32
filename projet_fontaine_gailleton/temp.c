@@ -7,29 +7,37 @@
 #include <libopencm3/stm32/syscfg.h>
 #include <libopencm3/stm32/usart.h>
 #include <libopencmsis/core_cm3.h>
+#include <libopencm3/stm32/timer.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
-const char *ascii =
-"⣿⣿⣿⣿⠋⢩⢹⣿⣿⣿⣿⣽⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿\n"
-"⣿⣿⣿⡧⣦⠄⢧⡙⢿⣟⢁⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠟⢿\n"
-"⣿⣿⣿⣷⣶⣶⣦⡈⠂⠄⠸⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠉⠰⢠⣼\n"
-"⣿⣿⣿⣿⣿⣿⣿⣿⠄⠄⠄⢒⣂⠄⠙⢿⣿⣿⡿⠛⢛⣻⣿⣿⡟⢁⣠⣴⣶⣶\n"
-"⣿⣿⣿⣿⣿⣿⣿⠇⢇⡄⣆⣤⣀⣦⡄⢈⣉⣛⣭⡀⠙⠭⡛⠿⣿⣻⣿⣿⣿⣿\n"
-"⣿⣿⣿⣿⣿⣿⣿⠄⠄⣿⣿⣿⣿⣿⢃⣿⣿⣿⣿⣿⣶⣷⡾⣼⣿⠈⠉⠄⠄⠈\n"
-"⣿⣿⣿⣿⣿⣿⡇⠄⠄⢿⣿⣿⣿⣥⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣄⠄⠄⠄⠄\n"
-"⣿⣿⣿⣿⡿⠋⠄⠄⠄⢸⣿⡿⠿⠄⠈⠛⢟⣿⣿⣿⣿⣿⣿⣿⣿⣿⣆⠄⠄⠄\n"
-"⣿⣿⣿⠟⠁⠄⠄⠄⠄⠄⢠⣄⣀⡲⢦⣤⣼⣿⡿⣿⣿⣿⣿⣿⣿⣿⣿⡀⠄⠄\n"
-"⠛⠋⠄⠄⠄⠄⠄⠄⠄⠄⠈⢿⣟⠻⠿⣿⣿⣿⣷⣾⣿⣿⣿⣿⢿⣿⣿⡇⠄⠄\n"
-"⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠈⠻⣷⣶⣾⣿⣿⣿⣿⣿⣿⠟⢡⣿⣿⣿⡟⠄⠄\n"
-"⣦⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⣉⣹⣿⣿⣿⣿⠟⠁⣰⣿⣿⣿⣿⡇⠄⠄\n"
-"⣿⣧⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠈⠉⠉⠙⠛⠉⠁⢀⣼⣿⣿⣿⣿⡟⠄⠄⠄\n";
+#define NOTE_E5 659
+#define NOTE_G5 784
+#define NOTE_C5 523
+#define NOTE_D5 587
+#define NOTE_F5 698
+#define NOTE_E4 330
+#define NOTE_REST 0
 
+int melody[] = {
+  NOTE_E5, NOTE_E5, NOTE_E5,
+  NOTE_E5, NOTE_E5, NOTE_E5,
+  NOTE_E5, NOTE_G5, NOTE_C5, NOTE_D5,
+  NOTE_E5,
+  NOTE_F5, NOTE_F5, NOTE_F5, NOTE_F5,
+  NOTE_F5, NOTE_E5, NOTE_E5, NOTE_E5,
+  NOTE_E5, NOTE_D5, NOTE_D5, NOTE_E5,
+  NOTE_D5, NOTE_G5
+};
 
 volatile uint32_t cpt_systick = 0;
 
 volatile uint32_t frequence = 1000;
+
+volatile uint32_t duree_note = 0;
+
+volatile int allume = 0;
 
 char carac = ' ';
 
@@ -58,13 +66,35 @@ void init_BP(void) {
     GPIOC_PUPDR &= 0xFFFFFFF1;
 }
 
-void init_buzzer(void) {
+/*void init_buzzer(void) {
     RCC_AHB1ENR |= 0x02;
-    GPIOB_MODER = (GPIOC_MODER & ~GPIO_MODE_MASK(9)) | 0x00000800;
+    GPIOB_MODER = (GPIOB_MODER & ~GPIO_MODE_MASK(9)) | GPIO_MODE(9, GPIO_MODE_OUTPUT);
     GPIOB_OTYPER &= ~(0x1 << 5);
-    //GPIOB_OSPEEDR |= 0x03 << 10;
-    //GPIOB_PUPDR &= 0xFFFFF3FF;
+}*/
+
+void init_buzzer(uint32_t TIM2_freq) {
+
+    GPIOB_MODER = (GPIOB_MODER & ~(3 << 18)) | (1 << 19);
+
+    GPIOB_AFRH = (GPIOB_AFRH & ~(0xf << 4)) | (1 << 4);
+
+    TIM2_CR1 = 0x0080;
+    TIM2_CR2 = 0x0000;
+    TIM2_SMCR = 0x0000;
+    TIM2_DIER = 0x0000;
+    TIM2_CCMR1 = 0x6800;
+    TIM2_CCMR2 = 0x0000;
+    TIM2_CCER = 0x0010;
+    TIM2_CNT = 0x0000;
+
+#define TIM2_Base 84000
+    TIM2_PSC = get_APB1TIMCLK() / TIM2_Base - 1;
+    TIM2_ARR = TIM2_Base / TIM2_freq - 1;
+    TIM2_CCR2 = (TIM2_Base / TIM2_freq) * 0.9;
+    TIM2_EGR |= 0x1;
 }
+
+void toggle_buzzer(void) { TIM2_CR1 ^= 0x1; /* counter on/off */ }
 
 void button_irqPC13_init(void) {
 #if USE_RAW_REGISTER
@@ -156,6 +186,15 @@ void systick_init(uint32_t freq) {
 #endif
 }
 
+void chg_freq(uint32_t freq){
+
+    uint32_t arr = TIM2_Base / freq - 1;
+
+    TIM2_CCR2 = (arr + 1)/2;
+    TIM2_ARR = arr;
+    TIM2_CNT = 0;
+}
+
 /* La liste des traitants pré-configurés avec libopencm3 est disponible ici :
    http://libopencm3.org/docs/latest/stm32f4/html/group__CM3__nvic__isrprototypes__STM32F4.html
    en plus des traitants de bases visibles ici :
@@ -176,13 +215,38 @@ void systick_init(uint32_t freq) {
 //__attribute__((interrupt)) 
 void sys_tick_handler() {
 
-    if(carac == 'l') {
-        GPIOA_ODR ^= GPIO5;
-        GPIOB_ODR ^= GPIO9;
+    switch (carac) {
+        case 'a': frequence = 262; duree_note = 100; break;
+        case 'z': frequence = 277; duree_note = 100; break;
+        case 'e': frequence = 294; duree_note = 100; break;
+        case 'r': frequence = 311; duree_note = 100; break;
+        case 't': frequence = 330; duree_note = 100; break;
+        case 'y': frequence = 349; duree_note = 100; break;
+        case 'u': frequence = 370; duree_note = 100; break;
+        case 'i': frequence = 392; duree_note = 100; break;
+        case 'o': frequence = 415; duree_note = 100; break;
+        case 'p': frequence = 440; duree_note = 100; break;
+        case 'q': frequence = 466; duree_note = 100; break;
+        case 's': frequence = 494; duree_note = 100; break;
+        case 'n': frequence = 6000; duree_note = 100; break;
+        case 'g': frequence = 7000; duree_note = 100; break;
+
+        default: break;
+        }
+    
+    chg_freq(frequence);
+    carac = ' ';
+    
+    if(duree_note > 0 && allume){
+        duree_note--;
     }
-    else if(carac == 's') {
-        GPIOA_BSRR = GPIO5 << 16;
-        GPIOB_BSRR = GPIO9 << 16;
+    else if(duree_note > 0 && !allume){
+        toggle_buzzer();
+        allume = 1;
+    }
+    else if(duree_note <= 0 && allume){
+        toggle_buzzer();
+        allume = 0;
     }
 }
 
@@ -204,10 +268,8 @@ void _puts(const char *c) {
 }
 
 char _getc(void) {
-    char c;
-    printf("Veuillez entrer un caractère : %c%c", 0x0A, 0x0D);
-    scanf("%c", &c);
-    return c;
+    while ((USART2_SR & USART_SR_RXNE) == 0);
+    return USART2_DR & 0xFF;
 }
 
 void clavier_led(char s){
@@ -266,6 +328,22 @@ void button_freq(void){
     }
 }
 
+void music(int* entiers, int len){
+
+    int i = 0;
+
+    while(i < len) {
+        systick_init(entiers[i]);
+        GPIOB_ODR ^= GPIO9;
+        if(duree_note <= 0) {
+            i++;
+            duree_note = 100;
+        }
+        //duree_note--;
+    }
+    
+}
+
 int main(void) {
     printf("\e[2J\e[1;1H\r\n");
     printf("\e[01;32m*** Welcome to Nucleo F446 ! ***\e[00m\r\n");
@@ -278,15 +356,18 @@ int main(void) {
     printf("APB2CLK= %9lu Hz\r\n", get_APB2CLK());
     printf("\r\n");
 
+    rcc_clock_setup_pll(&rcc_hsi_configs[RCC_CLOCK_3V3_84MHZ]);
+
     init_LD2();
     init_USART();
     init_BP();
-    init_buzzer();
     button_irqPC13_init();
 
-    systick_init(1000);
+    systick_init(frequence);
 
-    printf("%s", ascii);
+    rcc_periph_clock_enable(RCC_GPIOB);
+    rcc_periph_clock_enable(RCC_TIM2);
+    init_buzzer(400);
 
     while(1){
         carac = _getc();

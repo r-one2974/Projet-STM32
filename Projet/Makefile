@@ -1,4 +1,4 @@
-PROJECT = projet
+PROJECT = program
 BUILD_DIR = bin
 
 SHARED_DIR = ../common
@@ -31,3 +31,8 @@ $(OPENCM3_DIR)/mk/genlink-rules.mk:
 include $(OPENCM3_DIR)/mk/genlink-config.mk
 include ../rules.mk
 include $(OPENCM3_DIR)/mk/genlink-rules.mk
+
+ifeq ($(wildcard main.c),)
+main.c: main-orig.c
+	cp $< $@
+endif
